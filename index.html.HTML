@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Transguacuano | Desovas</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #f8fafc; }
+        [v-cloak] { display: none; }
+        .tab-active { border-bottom: 3px solid #2563eb; color: #2563eb; }
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: #f1f5f9; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+    </style>
+</head>
+<body class="text-slate-800">
+
+<div id="app" v-cloak class="min-h-screen flex flex-col">
+    <!-- HEADER -->
+    <header class="bg-slate-900 text-white p-6 shadow-xl">
+        <div class="max-w-7xl mx-auto flex justify-between items-center">
+            <div class="flex items-center gap-4">
+                <div class="w-12 h-12 bg-blue-600 rounded-xl flex items-center justify-center font-black text-2xl shadow-lg shadow-blue-900/20">TG</div>
+                <div>
+                    <h1 class="text-xl font-black tracking-tighter uppercase">TRANSGUACUANO</h1>
+                    <p class="text-[10px] text-blue-400 uppercase tracking-[0.3em] font-bold">Sistema de Gestão de Desovas</p>
+                </div>
+            </div>
+            
+            <nav class="hidden md:flex gap-8">
+                <button @click="currentTab = 'dashboard'" :class="{'tab-active': currentTab === 'dashboard'}" class="pb-1 text-xs font-black uppercase tracking-widest transition-all hover:text-blue-400">Dashboard</button>
+                <button @click="currentTab = 'desovas'" :class="{'tab-active': currentTab === 'desovas'}" class="pb-1 text-xs font-black uppercase tracking-widest transition-all hover:text-blue-400">Lançamentos</button>
+                <button @click="currentTab = 'kpi'" :class="{'tab-active': currentTab === 'kpi'}" class="pb-1 text-xs font-black uppercase tracking-widest transition-all hover:text-blue-400">KPIs</button>
+            </nav>
+        </div>
+    </header>
+
+    <main class="flex-1 p-4 md:p-8 max-w-7xl mx-auto w-full">
+        
+        <!-- ABA: DASHBOARD -->
+        <div v-if="currentTab === 'dashboard'" class="space-y-6">
+            <div class="flex items-center justify-between">
+                <h2 class="text-lg font-black text-slate-700 uppercase tracking-tight italic">Painel de Controlo</h2>
+                <span class="text-[10px] bg-blue-100 text-blue-600 px-3 py-1 rounded-full font-black uppercase">Monitoramento Geral</span>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div v-for="d in filteredDesovas.slice(0, 6)" :key="d.id" class="bg-white border-l-4 border-blue-500 p-5 rounded-2xl shadow-sm hover:shadow-md transition-all">
+                    <div class="flex justify-between items-start mb-3">
+                        <span class="text-[10px] font-black text-slate-400 uppercase">{{ d.recinto }}</span>
+                        <span class="text-[10px] bg-blue-50 text-blue-700 px-2 py-1 rounded font-bold uppercase">ATIVO</span>
+                    </div>
+                    <h3 class="text-sm font-black text-slate-800 uppercase mb-1">{{ d.cliente }}</h3>
+                    <p class="text-[10px] font-bold text-blue-600 mb-1">{{ d.container }} - {{ d.tamanho }}'</p>
+                    <p class="text-xs font-medium text-slate-500 mb-2">Ref: {{ d.referencia }}</p>
+                    <div v-if="d.obs" class="text-[10px] mb-4 p-2 bg-slate-50 rounded italic" v-html="formatObs(d.obs)"></div>
+                    <div class="flex items-center justify-between border-t pt-3">
+                        <div class="flex items-center gap-2">
+                            <svg class="w-3 h-3 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-width="3" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                            <span class="text-xs font-bold text-slate-700">{{ formatDateTime(d.dataDesova) }}</span>
+                        </div>
+                    </div>
+                </div>
+                <div v-if="desovas.length === 0" class="col-span-3 bg-slate-50 border-2 border-dashed border-slate-200 p-12 rounded-3xl text-center">
+                    <p class="text-sm font-bold text-slate-400 uppercase tracking-widest">Sem operações registadas</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- ABA: LANÇAMENTOS -->
+        <div v-if="currentTab === 'desovas'" class="space-y-6">
+            <section class="bg-white rounded-3xl shadow-sm border border-slate-200 p-6 md:p-8">
+                <form @submit.prevent="adicionarDesova" class="grid grid-cols-1 md:grid-cols-4 gap-5">
+                    <div class="space-y-1">
+                        <label class="text-[10px] font-black text-slate-400 uppercase">Cliente</label>
+                        <input v-model="form.cliente" required class="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-sm font-bold outline-none focus:ring-2 focus:ring-blue-100" placeholder="Nome do Cliente">
+                    </div>
+                    <div class="space-y-1">
+                        <label class="text-[10px] font-black text-slate-400 uppercase">DI / DUIMP</label>
+                        <input v-model="form.documento" required class="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-sm font-bold outline-none" placeholder="00/000000-0">
+                    </div>
+                    <div class="space-y-1">
+                        <label class="text-[10px] font-black text-slate-400 uppercase">Referência</label>
+                        <input v-model="form.referencia" required class="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-sm font-bold outline-none" placeholder="REF-000">
+                    </div>
+                    <div class="space-y-1">
+                        <label class="text-[10px] font-black text-slate-400 uppercase">Container</label>
+                        <input v-model="form.container" required class="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-sm font-bold outline-none" placeholder="ABCD1234567">
+                    </div>
+                    <div class="space-y-1">
+                        <label class="text-[10px] font-black text-slate-400 uppercase">Tamanho</label>
+                        <select v-model="form.tamanho" required class="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-sm font-bold outline-none">
+                            <option value="20">20'</option>
+                            <option value="40">40'</option>
+                        </select>
+                    </div>
+                    <div class="space-y-1">
+                        <label class="text-[10px] font-black text-slate-400 uppercase">Data e Hora Desova</label>
+                        <input v-model="form.dataDesova" type="datetime-local" required class="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-sm font-bold outline-none">
+                    </div>
+                    <div class="space-y-1">
+                        <label class="text-[10px] font-black text-slate-400 uppercase">Agendamento Retirada (Opcional)</label>
+                        <input v-model="form.agendamento" type="datetime-local" class="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-sm font-bold outline-none">
+                    </div>
+                    <div class="space-y-1">
+                        <label class="text-[10px] font-black text-slate-400 uppercase">Recinto</label>
+                        <input v-model="form.recinto" required class="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-sm font-bold outline-none" placeholder="Ex: Santos Brasil">
+                    </div>
+                    <div class="md:col-span-3 space-y-1">
+                        <label class="text-[10px] font-black text-slate-400 uppercase">Observações (Use *frase* para destaque)</label>
+                        <textarea v-model="form.obs" rows="1" class="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-sm font-bold outline-none" placeholder="Ex: *AGUARDANDO PROGRAMAÇÃO*"></textarea>
+                    </div>
+                    <div class="flex items-end">
+                        <button type="submit" :class="editingId ? 'bg-amber-500' : 'bg-blue-600'" class="w-full text-white font-black text-xs py-4 rounded-xl uppercase tracking-[0.2em] shadow-lg shadow-blue-200 hover:opacity-90 active:scale-95 transition-all">
+                            {{ editingId ? 'Atualizar' : 'Salvar Lançamento' }}
+                        </button>
+                    </div>
+                </form>
+            </section>
+
+            <section class="bg-white rounded-3xl shadow-sm border border-slate-200 overflow-hidden">
+                <div class="p-6 bg-slate-50 border-b border-slate-200 flex flex-col md:flex-row justify-between items-center gap-4">
+                    <div class="flex items-center gap-3 w-full md:w-auto">
+                        <select v-model="filtroCliente" class="bg-white border border-slate-200 rounded-lg px-4 py-2 text-xs font-black uppercase outline-none min-w-[200px]">
+                            <option value="">TODOS OS CLIENTES</option>
+                            <option v-for="c in clientesUnicos" :key="c" :value="c">{{ c }}</option>
+                        </select>
+                        <span class="text-[10px] font-black text-blue-600 uppercase tracking-widest bg-blue-50 px-3 py-1 rounded-full">Ordem: Cronológica (Topo = Mais Próximo)</span>
+                    </div>
+                    <button @click="exportarExcel" class="bg-emerald-600 text-white font-black text-[10px] px-6 py-2.5 rounded-lg uppercase tracking-widest flex items-center gap-2 hover:bg-emerald-700 transition-all">
+                        Exportar Relatório Excel
+                    </button>
+                </div>
+                <div class="overflow-x-auto custom-scrollbar">
+                    <table class="w-full text-left">
+                        <thead>
+                            <tr class="bg-slate-50 text-[10px] font-black text-slate-400 uppercase tracking-widest border-b border-slate-200">
+                                <th class="px-6 py-4">Cliente / DI</th>
+                                <th class="px-6 py-4">Container / Tamanho</th>
+                                <th class="px-6 py-4 text-center">Desova (Data/Hora)</th>
+                                <th class="px-6 py-4 text-center">Retirada (Agendamento)</th>
+                                <th class="px-6 py-4">Ref / Local / Obs</th>
+                                <th class="px-6 py-4 text-right">Ações</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            <tr v-for="d in filteredDesovas" :key="d.id" class="hover:bg-slate-50 transition-colors">
+                                <td class="px-6 py-4">
+                                    <div class="text-xs font-black text-slate-700 uppercase">{{ d.cliente }}</div>
+                                    <div class="text-[10px] text-slate-400 font-mono">{{ d.documento }}</div>
+                                </td>
+                                <td class="px-6 py-4">
+                                    <div class="text-xs font-black text-blue-600 uppercase">{{ d.container }}</div>
+                                    <div class="text-[10px] text-slate-500 font-bold italic">{{ d.tamanho }}'</div>
+                                </td>
+                                <td class="px-6 py-4 text-center">
+                                    <div class="text-xs font-black text-slate-600">{{ formatDateTime(d.dataDesova) }}</div>
+                                </td>
+                                <td class="px-6 py-4 text-center">
+                                    <div class="text-xs font-black text-emerald-600">{{ formatDateTime(d.agendamento) }}</div>
+                                </td>
+                                <td class="px-6 py-4">
+                                    <div class="text-[10px] font-bold text-slate-600 mb-0.5 uppercase">{{ d.referencia }} @ {{ d.recinto }}</div>
+                                    <div v-if="d.obs" class="text-[10px] italic leading-tight" v-html="formatObs(d.obs)"></div>
+                                </td>
+                                <td class="px-6 py-4 text-right">
+                                    <div class="flex justify-end gap-3">
+                                        <button @click="exportarWhatsApp(d)" class="text-slate-300 hover:text-emerald-500 transition-colors" title="Exportar para WhatsApp">
+                                            <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/></svg>
+                                        </button>
+                                        <button @click="prepararEdicao(d)" class="text-slate-300 hover:text-blue-500 transition-colors">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-width="2.5" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+                                        </button>
+                                        <button @click="removerItem(d.id)" class="text-slate-300 hover:text-red-500 transition-colors">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-width="2.5" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        </div>
+
+        <!-- ABA: KPI -->
+        <div v-if="currentTab === 'kpi'" class="space-y-8">
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
+                <div class="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm">
+                    <p class="text-[10px] font-black text-slate-400 uppercase mb-1">Total Lançamentos</p>
+                    <p class="text-3xl font-black text-slate-800">{{ desovas.length }}</p>
+                </div>
+                <div class="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm">
+                    <p class="text-[10px] font-black text-slate-400 uppercase mb-1">Clientes Ativos</p>
+                    <p class="text-3xl font-black text-blue-600">{{ clientesUnicos.length }}</p>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <footer class="bg-slate-900 text-slate-400 p-6 border-t border-slate-800 mt-auto">
+        <div class="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-4 text-[10px] font-black uppercase tracking-[0.2em]">
+            <div>TRANSGUACUANO - CONTROLE DE OPERAÇÕES</div>
+            <div class="flex items-center gap-4">
+                <div class="text-white">{{ liveClock }}</div>
+            </div>
+        </div>
+    </footer>
+</div>
+
+<script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+<script>
+    const { createApp, ref, computed, onMounted } = Vue;
+
+    createApp({
+        setup() {
+            const desovas = ref([]);
+            const currentTab = ref('dashboard');
+            const filtroCliente = ref('');
+            const liveClock = ref('');
+            const editingId = ref(null);
+
+            const form = ref({
+                cliente: '', documento: '', referencia: '', container: '', tamanho: '40', dataDesova: '', agendamento: '', recinto: '', obs: ''
+            });
+
+            onMounted(() => {
+                const saved = localStorage.getItem('tg_desovas_db');
+                if (saved) desovas.value = JSON.parse(saved);
+                
+                setInterval(() => {
+                    const now = new Date();
+                    liveClock.value = now.toLocaleDateString('pt-BR') + ' | ' + now.toLocaleTimeString('pt-BR');
+                }, 1000);
+            });
+
+            const clientesUnicos = computed(() => {
+                return [...new Set(desovas.value.map(d => d.cliente))].sort();
+            });
+
+            const filteredDesovas = computed(() => {
+                let lista = [...desovas.value];
+                if (filtroCliente.value) {
+                    lista = lista.filter(d => d.cliente === filtroCliente.value);
+                }
+                
+                // ORDENAÇÃO: O mais próximo da desova no TOPO
+                return lista.sort((a, b) => {
+                    if (!a.dataDesova) return 1;
+                    if (!b.dataDesova) return -1;
+                    return new Date(a.dataDesova) - new Date(b.dataDesova);
+                });
+            });
+
+            const adicionarDesova = () => {
+                if (editingId.value) {
+                    const index = desovas.value.findIndex(d => d.id === editingId.value);
+                    if (index !== -1) {
+                        desovas.value[index] = { 
+                            ...desovas.value[index], 
+                            ...form.value, 
+                            cliente: form.value.cliente.toUpperCase(),
+                            container: form.value.container.toUpperCase()
+                        };
+                    }
+                    editingId.value = null;
+                } else {
+                    const novo = { 
+                        id: Date.now(), 
+                        ...form.value, 
+                        cliente: form.value.cliente.toUpperCase(),
+                        container: form.value.container.toUpperCase()
+                    };
+                    desovas.value.unshift(novo);
+                }
+                
+                localStorage.setItem('tg_desovas_db', JSON.stringify(desovas.value));
+                resetForm();
+            };
+
+            const prepararEdicao = (item) => {
+                editingId.value = item.id;
+                form.value = { ...item };
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            };
+
+            const resetForm = () => {
+                form.value = { cliente: '', documento: '', referencia: '', container: '', tamanho: '40', dataDesova: '', agendamento: '', recinto: '', obs: '' };
+            };
+
+            const removerItem = (id) => {
+                if(confirm('Deseja excluir este registro?')) {
+                    desovas.value = desovas.value.filter(d => d.id !== id);
+                    localStorage.setItem('tg_desovas_db', JSON.stringify(desovas.value));
+                    if(editingId.value === id) editingId.value = null;
+                }
+            };
+
+            const exportarExcel = () => {
+                const ws = XLSX.utils.json_to_sheet(desovas.value.map(d => ({
+                    'CLIENTE': d.cliente, 
+                    'DI/DUIMP': d.documento, 
+                    'CONTAINER': d.container,
+                    'TAMANHO': d.tamanho,
+                    'REFERENCIA': d.referencia, 
+                    'DATA DESOVA': d.dataDesova.replace('T', ' '), 
+                    'AGENDAMENTO RETIRADA': d.agendamento ? d.agendamento.replace('T', ' ') : '',
+                    'RECINTO': d.recinto, 
+                    'OBSERVAÇÕES': d.obs
+                })));
+                const wb = XLSX.utils.book_new();
+                XLSX.utils.book_append_sheet(wb, ws, "Desovas");
+                XLSX.writeFile(wb, "TRANSGUACUANO_RELATORIO.xlsx");
+            };
+
+            const exportarWhatsApp = (d) => {
+                const desovaFormatada = formatDateTime(d.dataDesova);
+                const retiradaFormatada = formatDateTime(d.agendamento);
+                
+                const texto = 
+                    `*🚢 TRANSGUACUANO - STATUS OPERACIONAL*%0A` +
+                    `━━━━━━━━━━━━━━━━━━━━%0A%0A` +
+                    `📦 *DADOS DA CARGA*%0A` +
+                    `👤 *CLIENTE:* ${d.cliente}%0A` +
+                    `📄 *DI/DUIMP:* ${d.documento}%0A` +
+                    `🚛 *CONTAINER:* ${d.container} (${d.tamanho}')%0A` +
+                    `📍 *RECINTO:* ${d.recinto}%0A` +
+                    `🔖 *REFERÊNCIA:* ${d.referencia}%0A%0A` +
+                    `━━━━━━━━━━━━━━━━━━━━%0A%0A` +
+                    `🕒 *AGENDAMENTOS*%0A` +
+                    `✅ *DESOVA:* ${desovaFormatada}%0A` +
+                    `🚚 *RETIRADA:* ${retiradaFormatada}%0A%0A` +
+                    (d.obs ? `━━━━━━━━━━━━━━━━━━━━%0A%0A📝 *NOTAS:*%0A_“${d.obs.replace(/\*/g, '')}”_` : '');
+                
+                window.open(`https://api.whatsapp.com/send?text=${texto}`, '_blank');
+            };
+
+            const formatDateTime = (v) => {
+                if (!v) return 'A DEFINIR';
+                const date = new Date(v);
+                return date.toLocaleString('pt-BR', {
+                    day: '2-digit', month: '2-digit', year: 'numeric',
+                    hour: '2-digit', minute: '2-digit'
+                });
+            };
+            
+            const formatObs = (text) => {
+                if (!text) return '';
+                return text.replace(/\*(.*?)\*/g, '<span class="text-red-600 font-extrabold uppercase">$1</span>');
+            };
+
+            return {
+                desovas, currentTab, form, filtroCliente, liveClock, editingId,
+                clientesUnicos, filteredDesovas,
+                adicionarDesova, prepararEdicao, removerItem, exportarExcel, exportarWhatsApp, formatDateTime, formatObs
+            }
+        }
+    }).mount('#app');
+</script>
+</body>
+</html>
